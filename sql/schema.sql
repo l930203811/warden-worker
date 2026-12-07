@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS users (
     kdf_iterations INTEGER NOT NULL DEFAULT 600000,
     kdf_memory INTEGER, -- Argon2 memory parameter in MB (15-1024), NULL for PBKDF2
     kdf_parallelism INTEGER, -- Argon2 parallelism parameter (1-16), NULL for PBKDF2
+    key_id TEXT, -- Id of the current user key, backfilled by newer Bitwarden clients
     security_stamp TEXT,
     equivalent_domains TEXT NOT NULL DEFAULT '[]', -- JSON: Vec<Vec<String>>
     excluded_globals TEXT NOT NULL DEFAULT '[]', -- JSON: Vec<i32> (reserved for future global groups)

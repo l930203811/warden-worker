@@ -49,6 +49,11 @@ pub fn api_router(env: Env) -> Router {
         .route("/api/accounts/password", post(accounts::post_password))
         // Log out all sessions via security stamp rotation
         .route("/api/accounts/security-stamp", post(accounts::post_sstamp))
+        // Backfill the id of the current user key (clients >= 2026.9)
+        .route(
+            "/api/accounts/key-management/user-key-id",
+            post(accounts::post_user_key_id),
+        )
         // Rotate encryption keys
         .route(
             "/api/accounts/key-management/rotate-user-account-keys",

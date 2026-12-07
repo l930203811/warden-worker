@@ -50,6 +50,9 @@ pub async fn get_sync_data(
     let has_master_password = !user.master_password_hash.is_empty();
     let equivalent_domains = user.equivalent_domains.clone();
     let excluded_globals = user.excluded_globals.clone();
+    // Mirrors vaultwarden: the server-known user key id is exposed here so that clients
+    // can decide whether the one-time backfill is still needed.
+    let user_key_id = user.key_id.clone();
     let master_password_unlock = if has_master_password {
         // Mirrors vaultwarden's `ciphers::sync` casing (lower camelCase).
         // We don't support SSO, so this is always derived from the current user record.
@@ -64,7 +67,8 @@ pub async fn get_sync_data(
             // https://github.com/bitwarden/android/blob/release/2025.12-rc41/network/src/main/kotlin/com/bitwarden/network/model/MasterPasswordUnlockDataJson.kt#L22-L26
             "masterKeyEncryptedUserKey": user.key,
             "masterKeyWrappedUserKey": user.key,
-            "salt": user.email
+            "salt": user.email,
+            "containedKeyId": user_key_id.clone()
         })
     } else {
         Value::Null
@@ -93,9 +97,17 @@ pub async fn get_sync_data(
     let folders_json = serde_json::to_string(&folders).map_err(|_| AppError::Internal)?;
 
     // Build response JSON via string concatenation (ciphers already raw JSON)
-    let user_decryption_json = serde_json::to_string(&json!({
-        "masterPasswordUnlock": master_password_unlock
-    }))
+    // Upstream omits `userKeyId` entirely when unset (rather than sending null).
+    let user_decryption_json = if let Some(key_id) = user_key_id {
+        serde_json::to_string(&json!({
+            "masterPasswordUnlock": master_password_unlock,
+            "userKeyId": key_id
+        }))
+    } else {
+        serde_json::to_string(&json!({
+            "masterPasswordUnlock": master_password_unlock
+        }))
+    }
     .map_err(|_| AppError::Internal)?;
 
     const DEFAULT_SYNC_RESPONSE_PREALLOC_BYTES: usize = 1024 * 1024;

@@ -192,6 +192,62 @@ pub async fn prelogin(
     }))
 }
 
+/// POST /api/accounts/key-management/user-key-id
+///
+/// One-time backfill of the user key id for accounts created before clients started recording it.
+/// Clients >= 2026.9 call this after sync when `userDecryption.userKeyId` is absent.
+#[worker::send]
+pub async fn post_user_key_id(
+    claims: Claims,
+    State(env): State<Arc<Env>>,
+    Json(payload): Json<Value>,
+) -> Result<Json<Value>, AppError> {
+    let user_key_id = payload["userKeyId"]
+        .as_str()
+        .or_else(|| payload["UserKeyId"].as_str())
+        .ok_or_else(|| AppError::BadRequest("Missing userKeyId".to_string()))?;
+
+    if user_key_id.is_empty() {
+        return Err(AppError::BadRequest("Missing userKeyId".to_string()));
+    }
+
+    let db = db::get_db(&env)?;
+    let user_id = claims.sub;
+
+    let stored: Option<String> = db
+        .prepare("SELECT key_id FROM users WHERE id = ?1")
+        .bind(&[user_id.clone().into()])?
+        .first(Some("key_id"))
+        .await
+        .map_err(|_| AppError::Database)?;
+
+    // Idempotent when the client re-sends the same id; reject a different one.
+    match stored {
+        Some(existing) if existing == user_key_id => return Ok(Json(json!({}))),
+        Some(_) => {
+            return Err(AppError::BadRequest(
+                "User key id is already set.".to_string(),
+            ))
+        }
+        None => {}
+    }
+
+    let now = db::now_string();
+    d1_query!(
+        &db,
+        "UPDATE users SET key_id = ?1, updated_at = ?2 WHERE id = ?3",
+        user_key_id,
+        now,
+        user_id
+    )
+    .map_err(|_| AppError::Database)?
+    .run()
+    .await
+    .map_err(|_| AppError::Database)?;
+
+    Ok(Json(json!({})))
+}
+
 #[worker::send]
 pub async fn register(
     State(env): State<Arc<Env>>,
@@ -275,6 +331,7 @@ pub async fn register(
         kdf_iterations,
         kdf_memory,
         kdf_parallelism,
+        key_id: None,
         security_stamp: Uuid::new_v4().to_string(),
         equivalent_domains: "[]".to_string(),
         excluded_globals: "[]".to_string(),

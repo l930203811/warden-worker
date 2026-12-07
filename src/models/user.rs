@@ -28,6 +28,10 @@ pub struct User {
     pub kdf_iterations: i32,
     pub kdf_memory: Option<i32>, // Argon2 memory parameter (15-1024 MB)
     pub kdf_parallelism: Option<i32>, // Argon2 parallelism parameter (1-16)
+    /// Id of the current user key, backfilled by clients >= 2026.9 via
+    /// POST /api/accounts/key-management/user-key-id.
+    #[serde(default)]
+    pub key_id: Option<String>,
     pub security_stamp: String,
     /// JSON string of `Vec<Vec<String>>` storing user-defined equivalent domain groups.
     #[serde(default = "default_json_array_string")]
